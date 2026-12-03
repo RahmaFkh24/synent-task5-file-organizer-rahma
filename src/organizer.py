@@ -3,21 +3,42 @@ import os
 import shutil
 
 
+
 FILE_CATEGORIES = {
     "Images": {
         ".jpg", ".jpeg", ".png", ".gif",
         ".bmp", ".webp", ".svg", ".tiff"
     },
+
     "Docs": {
         ".pdf", ".doc", ".docx", ".txt",
         ".ppt", ".pptx", ".xls", ".xlsx",
         ".csv", ".odt", ".rtf"
     },
+
     "Videos": {
         ".mp4", ".avi", ".mkv", ".mov",
         ".wmv", ".flv", ".webm", ".mpeg"
+    },
+
+    "Audio": {
+        ".mp3", ".wav", ".aac", ".flac",
+        ".ogg", ".m4a", ".wma"
+    },
+
+    "Archives": {
+        ".zip", ".rar", ".7z", ".tar",
+        ".gz", ".bz2"
+    },
+
+    "Code": {
+        ".py", ".js", ".html", ".css",
+        ".java", ".cpp", ".c", ".cs",
+        ".php", ".ts", ".jsx", ".tsx",
+        ".json", ".xml", ".sql", ".sh"
     }
 }
+
 
 
 def get_file_category(filename: str):

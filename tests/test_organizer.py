@@ -27,7 +27,7 @@ def test_extension_is_case_insensitive():
 
 
 def test_unsupported_file():
-    assert get_file_category("music.mp3") is None
+    assert get_file_category("unknown.xyz") is None
 
 
 def test_unique_destination(tmp_path):
@@ -57,13 +57,12 @@ def test_organize_files(tmp_path):
 
 
 def test_unsupported_files_are_not_moved(tmp_path):
-    (tmp_path / "music.mp3").write_text("audio")
+    (tmp_path / "unknown.xyz").write_text("unknown")
 
     result = organize_directory(str(tmp_path))
 
     assert result["skipped_files"] == 1
-    assert (tmp_path / "music.mp3").exists()
-
+    assert (tmp_path / "unknown.xyz").exists()
 
 def test_existing_file_is_not_overwritten(tmp_path):
     # Existing destination file
@@ -126,16 +125,15 @@ def test_preview_mode_does_not_move_files(tmp_path):
 
 def test_preview_mode_skips_unsupported_files(tmp_path):
     # Arrange
-    (tmp_path / "music.mp3").write_text("audio")
+    (tmp_path / "unknown.xyz").write_text("unknown")
 
     # Act
     result = organize_directory(str(tmp_path), preview=True)
 
     # Assert
     assert result["skipped_files"] == 1
-    assert result["skipped"] == ["music.mp3"]
+    assert result["skipped"] == ["unknown.xyz"]
     assert result["planned_files"] == 0
-
 
 def test_preview_mode_does_not_overwrite_existing_files(tmp_path):
     # Arrange
@@ -154,3 +152,18 @@ def test_preview_mode_does_not_overwrite_existing_files(tmp_path):
 
     assert (images_folder / "photo.jpg").read_text() == "old image"
     assert (tmp_path / "photo.jpg").exists()
+
+@pytest.mark.parametrize(
+    "filename, expected_category",
+    [
+        ("song.mp3", "Audio"),
+        ("recording.wav", "Audio"),
+        ("backup.zip", "Archives"),
+        ("compressed.7z", "Archives"),
+        ("script.py", "Code"),
+        ("website.html", "Code"),
+        ("data.json", "Code"),
+    ]
+)
+def test_new_file_categories(filename, expected_category):
+    assert get_file_category(filename) == expected_category
