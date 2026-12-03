@@ -52,7 +52,99 @@ def get_unique_destination(destination_path: str) -> str:
         counter += 1
 
 
-def organize_directory(directory: str) -> dict:
+
+def organize_directory(directory: str, preview: bool = False) -> dict:
+    """
+    Organize files into Images, Docs and Videos.
+
+    If preview=True, display planned actions without moving files.
+    """
+
+    if not isinstance(directory, (str, os.PathLike)):
+        raise TypeError("Directory must be a valid path.")
+
+    if not isinstance(preview, bool):
+        raise TypeError("Preview must be a boolean.")
+
+    directory = os.path.abspath(directory)
+
+    if not os.path.exists(directory):
+        raise FileNotFoundError(
+            f"Directory does not exist: {directory}"
+        )
+
+    if not os.path.isdir(directory):
+        raise NotADirectoryError(
+            f"Path is not a directory: {directory}"
+        )
+
+    summary = {
+        "preview": preview,
+        "total_files": 0,
+        "moved_files": 0,
+        "planned_files": 0,
+        "skipped_files": 0,
+        "errors": [],
+        "moved": [],
+        "planned": [],
+        "skipped": []
+    }
+
+    for entry in os.scandir(directory):
+
+        if not entry.is_file():
+            continue
+
+        summary["total_files"] += 1
+
+        category = get_file_category(entry.name)
+
+        if category is None:
+            summary["skipped_files"] += 1
+            summary["skipped"].append(entry.name)
+            continue
+
+        try:
+            destination_folder = os.path.join(
+                directory, category
+            )
+
+            destination_path = os.path.join(
+                destination_folder, entry.name
+            )
+
+            destination_path = get_unique_destination(
+                destination_path
+            )
+
+            if preview:
+                summary["planned_files"] += 1
+                summary["planned"].append({
+                    "filename": entry.name,
+                    "category": category,
+                    "destination": destination_path
+                })
+
+            else:
+                os.makedirs(destination_folder, exist_ok=True)
+
+                shutil.move(entry.path, destination_path)
+
+                summary["moved_files"] += 1
+                summary["moved"].append({
+                    "filename": entry.name,
+                    "category": category,
+                    "destination": destination_path
+                })
+
+        except (OSError, shutil.Error) as error:
+            summary["errors"].append({
+                "filename": entry.name,
+                "error": str(error)
+            })
+
+    return summary
+
     """
     Organize supported files into Images, Docs and Videos.
 

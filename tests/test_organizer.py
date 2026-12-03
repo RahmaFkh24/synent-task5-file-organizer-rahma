@@ -99,3 +99,58 @@ def test_path_is_not_a_directory(tmp_path):
 def test_invalid_path_type():
     with pytest.raises(TypeError):
         organize_directory(123)
+
+def test_preview_mode_does_not_move_files(tmp_path):
+    # Arrange
+    (tmp_path / "photo.jpg").write_text("image")
+    (tmp_path / "report.pdf").write_text("document")
+    (tmp_path / "movie.mp4").write_text("video")
+
+    # Act
+    result = organize_directory(str(tmp_path), preview=True)
+
+    # Assert
+    assert result["preview"] is True
+    assert result["total_files"] == 3
+    assert result["planned_files"] == 3
+    assert result["moved_files"] == 0
+
+    assert (tmp_path / "photo.jpg").exists()
+    assert (tmp_path / "report.pdf").exists()
+    assert (tmp_path / "movie.mp4").exists()
+
+    assert not (tmp_path / "Images").exists()
+    assert not (tmp_path / "Docs").exists()
+    assert not (tmp_path / "Videos").exists()
+
+
+def test_preview_mode_skips_unsupported_files(tmp_path):
+    # Arrange
+    (tmp_path / "music.mp3").write_text("audio")
+
+    # Act
+    result = organize_directory(str(tmp_path), preview=True)
+
+    # Assert
+    assert result["skipped_files"] == 1
+    assert result["skipped"] == ["music.mp3"]
+    assert result["planned_files"] == 0
+
+
+def test_preview_mode_does_not_overwrite_existing_files(tmp_path):
+    # Arrange
+    images_folder = tmp_path / "Images"
+    images_folder.mkdir()
+
+    (images_folder / "photo.jpg").write_text("old image")
+    (tmp_path / "photo.jpg").write_text("new image")
+
+    # Act
+    result = organize_directory(str(tmp_path), preview=True)
+
+    # Assert
+    assert result["planned_files"] == 1
+    assert result["moved_files"] == 0
+
+    assert (images_folder / "photo.jpg").read_text() == "old image"
+    assert (tmp_path / "photo.jpg").exists()
