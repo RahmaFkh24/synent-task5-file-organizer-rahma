@@ -1,0 +1,101 @@
+
+import os
+
+import pytest
+
+from src.organizer import (
+    get_file_category,
+    get_unique_destination,
+    organize_directory
+)
+
+
+def test_image_category():
+    assert get_file_category("photo.jpg") == "Images"
+
+
+def test_document_category():
+    assert get_file_category("report.pdf") == "Docs"
+
+
+def test_video_category():
+    assert get_file_category("movie.mp4") == "Videos"
+
+
+def test_extension_is_case_insensitive():
+    assert get_file_category("PHOTO.PNG") == "Images"
+
+
+def test_unsupported_file():
+    assert get_file_category("music.mp3") is None
+
+
+def test_unique_destination(tmp_path):
+    existing_file = tmp_path / "report.pdf"
+    existing_file.write_text("Existing file")
+
+    result = get_unique_destination(str(existing_file))
+
+    assert os.path.basename(result) == "report_1.pdf"
+
+
+def test_organize_files(tmp_path):
+    # Create sample files
+    (tmp_path / "photo.jpg").write_text("image")
+    (tmp_path / "report.pdf").write_text("document")
+    (tmp_path / "movie.mp4").write_text("video")
+
+    result = organize_directory(str(tmp_path))
+
+    assert result["total_files"] == 3
+    assert result["moved_files"] == 3
+    assert result["skipped_files"] == 0
+
+    assert (tmp_path / "Images" / "photo.jpg").exists()
+    assert (tmp_path / "Docs" / "report.pdf").exists()
+    assert (tmp_path / "Videos" / "movie.mp4").exists()
+
+
+def test_unsupported_files_are_not_moved(tmp_path):
+    (tmp_path / "music.mp3").write_text("audio")
+
+    result = organize_directory(str(tmp_path))
+
+    assert result["skipped_files"] == 1
+    assert (tmp_path / "music.mp3").exists()
+
+
+def test_existing_file_is_not_overwritten(tmp_path):
+    # Existing destination file
+    images_folder = tmp_path / "Images"
+    images_folder.mkdir()
+    (images_folder / "photo.jpg").write_text("old image")
+
+    # New file with the same name
+    (tmp_path / "photo.jpg").write_text("new image")
+
+    result = organize_directory(str(tmp_path))
+
+    assert result["moved_files"] == 1
+    assert (images_folder / "photo.jpg").read_text() == "old image"
+    assert (images_folder / "photo_1.jpg").read_text() == "new image"
+
+
+def test_invalid_directory(tmp_path):
+    invalid_path = tmp_path / "does_not_exist"
+
+    with pytest.raises(FileNotFoundError):
+        organize_directory(str(invalid_path))
+
+
+def test_path_is_not_a_directory(tmp_path):
+    file_path = tmp_path / "file.txt"
+    file_path.write_text("test")
+
+    with pytest.raises(NotADirectoryError):
+        organize_directory(str(file_path))
+
+
+def test_invalid_path_type():
+    with pytest.raises(TypeError):
+        organize_directory(123)
