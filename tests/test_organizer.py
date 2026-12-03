@@ -167,3 +167,65 @@ def test_preview_mode_does_not_overwrite_existing_files(tmp_path):
 )
 def test_new_file_categories(filename, expected_category):
     assert get_file_category(filename) == expected_category
+
+def test_organize_files_in_subdirectories(tmp_path):
+    # Arrange
+    work_folder = tmp_path / "Work"
+    personal_folder = tmp_path / "Personal"
+
+    work_folder.mkdir()
+    personal_folder.mkdir()
+
+    (work_folder / "report.pdf").write_text("document")
+    (work_folder / "script.py").write_text("code")
+    (personal_folder / "photo.jpg").write_text("image")
+
+    # Act
+    result = organize_directory(str(tmp_path))
+
+    # Assert
+    assert result["total_files"] == 3
+    assert result["moved_files"] == 3
+
+    assert (tmp_path / "Docs" / "report.pdf").exists()
+    assert (tmp_path / "Code" / "script.py").exists()
+    assert (tmp_path / "Images" / "photo.jpg").exists()
+
+
+def test_recursive_preview_mode(tmp_path):
+    # Arrange
+    nested_folder = tmp_path / "Work"
+    nested_folder.mkdir()
+
+    (nested_folder / "report.pdf").write_text("document")
+
+    # Act
+    result = organize_directory(str(tmp_path), preview=True)
+
+    # Assert
+    assert result["total_files"] == 1
+    assert result["planned_files"] == 1
+    assert result["moved_files"] == 0
+
+    assert (nested_folder / "report.pdf").exists()
+    assert not (tmp_path / "Docs").exists()
+
+
+def test_recursive_organization_does_not_overwrite(tmp_path):
+    # Arrange
+    nested_folder = tmp_path / "Work"
+    nested_folder.mkdir()
+
+    images_folder = tmp_path / "Images"
+    images_folder.mkdir()
+
+    (images_folder / "photo.jpg").write_text("old image")
+    (nested_folder / "photo.jpg").write_text("new image")
+
+    # Act
+    result = organize_directory(str(tmp_path))
+
+    # Assert
+    assert result["moved_files"] == 1
+    assert (images_folder / "photo.jpg").read_text() == "old image"
+    assert (images_folder / "photo_1.jpg").read_text() == "new image"

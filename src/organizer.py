@@ -3,34 +3,28 @@ import os
 import shutil
 
 
-
 FILE_CATEGORIES = {
     "Images": {
         ".jpg", ".jpeg", ".png", ".gif",
         ".bmp", ".webp", ".svg", ".tiff"
     },
-
     "Docs": {
         ".pdf", ".doc", ".docx", ".txt",
         ".ppt", ".pptx", ".xls", ".xlsx",
         ".csv", ".odt", ".rtf"
     },
-
     "Videos": {
         ".mp4", ".avi", ".mkv", ".mov",
         ".wmv", ".flv", ".webm", ".mpeg"
     },
-
     "Audio": {
         ".mp3", ".wav", ".aac", ".flac",
         ".ogg", ".m4a", ".wma"
     },
-
     "Archives": {
         ".zip", ".rar", ".7z", ".tar",
         ".gz", ".bz2"
     },
-
     "Code": {
         ".py", ".js", ".html", ".css",
         ".java", ".cpp", ".c", ".cs",
@@ -38,7 +32,6 @@ FILE_CATEGORIES = {
         ".json", ".xml", ".sql", ".sh"
     }
 }
-
 
 
 def get_file_category(filename: str):
@@ -52,9 +45,19 @@ def get_file_category(filename: str):
     return None
 
 
-def get_unique_destination(destination_path: str) -> str:
-    """Generate a unique path to avoid overwriting existing files."""
-    if not os.path.exists(destination_path):
+def get_unique_destination(
+    destination_path: str,
+    reserved_paths: set = None
+) -> str:
+    """Generate a unique path without overwriting existing files."""
+
+    if reserved_paths is None:
+        reserved_paths = set()
+
+    if (
+        not os.path.exists(destination_path)
+        and os.path.normcase(destination_path) not in reserved_paths
+    ):
         return destination_path
 
     directory = os.path.dirname(destination_path)
@@ -67,18 +70,21 @@ def get_unique_destination(destination_path: str) -> str:
         new_filename = f"{name}_{counter}{extension}"
         new_path = os.path.join(directory, new_filename)
 
-        if not os.path.exists(new_path):
+        if (
+            not os.path.exists(new_path)
+            and os.path.normcase(new_path) not in reserved_paths
+        ):
             return new_path
 
         counter += 1
 
 
-
 def organize_directory(directory: str, preview: bool = False) -> dict:
     """
-    Organize files into Images, Docs and Videos.
+    Recursively organize supported files into category folders.
 
-    If preview=True, display planned actions without moving files.
+    Preview mode displays planned actions without moving files
+    or creating destination folders.
     """
 
     if not isinstance(directory, (str, os.PathLike)):
@@ -111,132 +117,72 @@ def organize_directory(directory: str, preview: bool = False) -> dict:
         "skipped": []
     }
 
-    for entry in os.scandir(directory):
+    reserved_paths = set()
 
-        if not entry.is_file():
-            continue
+    # Walk through the directory and its subdirectories.
+    for current_root, dirs, files in os.walk(directory):
 
-        summary["total_files"] += 1
+        # Do not scan category folders created by this organizer.
+        if os.path.normcase(current_root) == os.path.normcase(directory):
+            dirs[:] = [
+                folder for folder in dirs
+                if folder not in FILE_CATEGORIES
+            ]
 
-        category = get_file_category(entry.name)
+        for filename in files:
 
-        if category is None:
-            summary["skipped_files"] += 1
-            summary["skipped"].append(entry.name)
-            continue
+            source_path = os.path.join(current_root, filename)
+            summary["total_files"] += 1
 
-        try:
-            destination_folder = os.path.join(
-                directory, category
-            )
+            category = get_file_category(filename)
 
-            destination_path = os.path.join(
-                destination_folder, entry.name
-            )
+            if category is None:
+                summary["skipped_files"] += 1
+                summary["skipped"].append(filename)
+                continue
 
-            destination_path = get_unique_destination(
-                destination_path
-            )
+            try:
+                destination_folder = os.path.join(
+                    directory, category
+                )
 
-            if preview:
-                summary["planned_files"] += 1
-                summary["planned"].append({
-                    "filename": entry.name,
-                    "category": category,
-                    "destination": destination_path
+                destination_path = os.path.join(
+                    destination_folder, filename
+                )
+
+                destination_path = get_unique_destination(
+                    destination_path,
+                    reserved_paths
+                )
+
+                reserved_paths.add(
+                    os.path.normcase(destination_path)
+                )
+
+                if preview:
+                    summary["planned_files"] += 1
+                    summary["planned"].append({
+                        "filename": filename,
+                        "category": category,
+                        "destination": destination_path
+                    })
+
+                else:
+                    os.makedirs(destination_folder, exist_ok=True)
+
+                    shutil.move(source_path, destination_path)
+
+                    summary["moved_files"] += 1
+                    summary["moved"].append({
+                        "filename": filename,
+                        "category": category,
+                        "destination": destination_path
+                    })
+
+            except (OSError, shutil.Error) as error:
+                summary["errors"].append({
+                    "filename": filename,
+                    "error": str(error)
                 })
-
-            else:
-                os.makedirs(destination_folder, exist_ok=True)
-
-                shutil.move(entry.path, destination_path)
-
-                summary["moved_files"] += 1
-                summary["moved"].append({
-                    "filename": entry.name,
-                    "category": category,
-                    "destination": destination_path
-                })
-
-        except (OSError, shutil.Error) as error:
-            summary["errors"].append({
-                "filename": entry.name,
-                "error": str(error)
-            })
-
-    return summary
-
-    """
-    Organize supported files into Images, Docs and Videos.
-
-    Unsupported files and subdirectories remain untouched.
-    """
-    if not isinstance(directory, (str, os.PathLike)):
-        raise TypeError("Directory must be a valid path.")
-
-    directory = os.path.abspath(directory)
-
-    if not os.path.exists(directory):
-        raise FileNotFoundError(
-            f"Directory does not exist: {directory}"
-        )
-
-    if not os.path.isdir(directory):
-        raise NotADirectoryError(
-            f"Path is not a directory: {directory}"
-        )
-
-    summary = {
-        "total_files": 0,
-        "moved_files": 0,
-        "skipped_files": 0,
-        "errors": [],
-        "moved": [],
-        "skipped": []
-    }
-
-    for entry in os.scandir(directory):
-
-        if not entry.is_file():
-            continue
-
-        summary["total_files"] += 1
-
-        category = get_file_category(entry.name)
-
-        if category is None:
-            summary["skipped_files"] += 1
-            summary["skipped"].append(entry.name)
-            continue
-
-        try:
-            destination_folder = os.path.join(
-                directory, category
-            )
-
-            os.makedirs(destination_folder, exist_ok=True)
-
-            destination_path = os.path.join(
-                destination_folder, entry.name
-            )
-
-            destination_path = get_unique_destination(
-                destination_path
-            )
-
-            shutil.move(entry.path, destination_path)
-
-            summary["moved_files"] += 1
-            summary["moved"].append({
-                "filename": entry.name,
-                "category": category,
-                "destination": destination_path
-            })
-
-        except (OSError, shutil.Error) as error:
-            summary["errors"].append({
-                "filename": entry.name,
-                "error": str(error)
-            })
 
     return summary
